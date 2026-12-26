@@ -1,0 +1,1283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>光遇见水面 · 光的折射</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #fbf2de;
+    --ink: #143b39;
+    --rust: #ab3e28;
+    --water: #073b4c;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    color: var(--ink);
+    background: var(--water);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  body, h1, h2, p, figure { margin: 0; }
+  body { line-height: 1.5; }
+  button { appearance: none; font: inherit; cursor: pointer; }
+  button, #light-source, .track-hit { -webkit-tap-highlight-color: transparent; }
+  button:focus-visible { outline: 3px solid var(--rust); outline-offset: 4px; }
+  [hidden] { display: none !important; }
+
+  .header {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: var(--paper);
+  }
+
+  .header-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 1rem 2rem;
+    width: min(100% - 3.5rem, 74rem);
+    margin-inline: auto;
+    padding-block: clamp(1.8rem, 4.5vw, 4rem) 1.15rem;
+  }
+
+  .header h2 {
+    font-size: clamp(2.55rem, 6.1vw, 5.4rem);
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: -.065em;
+  }
+
+  .header h2 span { color: var(--rust); }
+  .header p { margin-top: .62rem; color: #365653; font-size: clamp(.9rem, 1.32vw, 1.12rem); }
+
+  .header-curve {
+    position: absolute;
+    z-index: -1;
+    width: min(32rem, 46vw);
+    inset: -5.5rem 0 auto auto;
+    color: #b34b32;
+    opacity: .2;
+    pointer-events: none;
+  }
+
+  .directions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .42rem;
+    padding: .37rem;
+    border: 1px solid #7d9b92;
+    border-radius: 2rem 2rem 1.95rem .95rem;
+  }
+
+  .direction {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .42rem;
+    min-height: 44px;
+    padding: .35rem .76rem;
+    border: 0;
+    border-radius: 2rem 2rem 1.55rem .8rem;
+    background: transparent;
+    color: var(--ink);
+    font-size: .92rem;
+    white-space: nowrap;
+  }
+
+  .direction svg { width: .95rem; height: .95rem; }
+  .direction:hover { background: #dfebde; }
+  .direction[aria-pressed="true"] { color: #fff9e1; background: #194f49; }
+
+  .pond {
+    position: relative;
+    isolation: isolate;
+    background: linear-gradient(to bottom, var(--paper) 0%, #f7e5bb 46.153846%, #0e6770 46.153846%, #073b4c 100%);
+  }
+
+  .pond::before {
+    position: absolute;
+    z-index: -1;
+    inset: 46.153846% 0 auto;
+    height: 1px;
+    background: #143d3b;
+    content: "";
+  }
+
+  #diagram {
+    --incoming: #a92e20;
+    --outgoing: #fff0a8;
+    display: block;
+    width: min(100%, 77.5rem);
+    height: auto;
+    margin-inline: auto;
+    overflow: hidden;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  #diagram[data-from="water"] { --incoming: #fff0a8; --outgoing: #9b271f; }
+  #diagram[data-total="true"] { --outgoing: #fff0a8; }
+
+  .art { pointer-events: none; }
+  .sky-ink { fill: #204643; }
+  .water-ink { fill: #fff3cb; }
+
+  .medium {
+    font-size: 21px;
+    font-weight: 800;
+    paint-order: stroke fill;
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    letter-spacing: .08em;
+  }
+
+  .medium.sky-ink { stroke: #f7e6c2; }
+  .medium.water-ink { stroke: #0e5b67; }
+
+  .ruler-mark {
+    fill: none;
+    stroke-linecap: round;
+    stroke-width: 1.5;
+    opacity: .63;
+    pointer-events: none;
+  }
+
+  .ruler-mark[data-medium="air"] { stroke: #436861; }
+  .ruler-mark[data-medium="water"] { stroke: #9dc6b8; }
+  .track { opacity: .52; }
+  .track-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 48;
+    pointer-events: stroke;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .normal { stroke-width: 1.5; stroke-dasharray: 4 5; }
+  .normal-label { font-size: 15px; font-weight: 700; }
+
+  .ray, .measure { pointer-events: none; }
+  #incident-ray, #incident-measure { color: var(--incoming); }
+  #exit-ray, #exit-measure { color: var(--outgoing); }
+  .ray path, .ray line, .measure path {
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .ray .beam { stroke-width: 3.8; }
+  .ray .arrow { stroke-width: 2.8; }
+  .measure path { stroke-width: 1.8; }
+  .measure text {
+    fill: currentColor;
+    font: 700 17px "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-variant-numeric: tabular-nums;
+    paint-order: stroke fill;
+    stroke-width: 3px;
+    stroke-linejoin: round;
+  }
+
+  .measure[data-medium="air"] text { stroke: #f8e9ca; }
+  .measure[data-medium="water"] text { stroke: #0c5965; }
+  .scattering path { fill: none; stroke: #f5de94; stroke-width: 1.35; stroke-dasharray: 4 5; opacity: .68; }
+  .scattering[data-medium="air"] path { stroke: #a45f4d; }
+
+  #light-source {
+    color: var(--incoming);
+    outline: none;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  #diagram[data-dragging="true"] :is(#light-source, .track-hit) { cursor: grabbing; }
+  .source-hit { fill: transparent; pointer-events: all; }
+  .source-halo { fill: #fff0ae; opacity: .53; }
+  .source-ring { fill: #fff5d6; stroke: currentColor; stroke-width: 2.7; }
+  #diagram[data-from="water"] .source-ring { fill: #114a53; }
+  .source-lens { fill: currentColor; }
+  .source-grip { fill: #fff5d6; }
+  #diagram[data-from="water"] .source-grip { fill: #114a53; }
+  .source-focus { fill: none; stroke: currentColor; stroke-width: 3; stroke-dasharray: 3 5; opacity: 0; }
+  #light-source:focus-visible .source-focus, #light-source:hover .source-focus { opacity: 1; }
+  .source-label {
+    fill: currentColor;
+    font-size: 16px;
+    font-weight: 800;
+    paint-order: stroke fill;
+    stroke: #fff0cf;
+    stroke-width: 3px;
+    stroke-linejoin: round;
+  }
+
+  #diagram[data-from="water"] .source-label { stroke: #0b5260; }
+  .contact-ring { fill: #fff5cb; stroke: #164a46; stroke-width: 2; }
+
+  .observation {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: baseline;
+    gap: .25rem .85rem;
+    min-height: 4.5rem;
+    padding: .35rem 1.45rem 1.55rem;
+    color: #fef1cb;
+    text-align: center;
+  }
+
+  .observation strong { font-size: clamp(1.12rem, 2vw, 1.6rem); }
+  .observation span { color: #d4ebe1; font-size: .96rem; }
+  .observation[data-total="true"] strong { color: #ffdc8e; }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (max-width: 46rem) {
+    .header-inner {
+      width: min(100% - 2rem, 40rem);
+      grid-template-columns: minmax(0, 1fr);
+      gap: .88rem;
+      padding-block: 1.65rem .75rem;
+    }
+    .directions { justify-self: start; }
+    .header-curve { inset-block-start: -3rem; opacity: .18; }
+    .observation { padding-top: .35rem; gap: .1rem .5rem; }
+  }
+
+  @media (max-width: 23rem) {
+    .header-inner { width: calc(100% - 1.5rem); }
+    .header h2 { font-size: 2.3rem; }
+    .observation span { font-size: .88rem; }
+  }
+  .mast {
+    background: var(--paper);
+    border-bottom: 1px solid #a8b8a7;
+  }
+
+  .mast-inner, .chapter-step {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .55rem 1.5rem;
+    width: min(100% - 2rem, 74rem);
+    margin-inline: auto;
+  }
+
+  .mast-inner { min-height: 4.15rem; padding-block: .45rem; }
+  .mast h1 { font-size: clamp(1.05rem, 2.15vw, 1.45rem); font-weight: 900; white-space: nowrap; }
+  .mast nav { display: flex; flex-wrap: wrap; gap: .22rem; }
+
+  .mast a, .chapter-step a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: .35rem .78rem;
+    color: inherit;
+    text-decoration: none;
+    border-radius: 999px 999px 999px .6rem;
+    font-size: .92rem;
+  }
+
+  .mast a[aria-current="page"], .mast a:hover { color: #fcf3da; background: #194f49; }
+  a:focus-visible { outline: 3px solid var(--rust); outline-offset: 3px; }
+
+  .split-chapter {
+    display: grid;
+    align-content: center;
+    background: var(--paper);
+    min-height: calc(100svh - 4.15rem);
+  }
+
+  .chapter-layout {
+    display: grid;
+    grid-template-columns: minmax(14rem, 4fr) minmax(0, 7fr);
+    align-items: center;
+    gap: 0 clamp(1.2rem, 4vw, 3.6rem);
+    width: min(100% - 3.5rem, 74rem);
+    margin-inline: auto;
+    padding-block: clamp(1.6rem, 4vw, 3.25rem) 1.1rem;
+  }
+
+  .chapter-heading { grid-column: 1; grid-row: 1; align-self: end; }
+  .chapter-controls { grid-column: 1; grid-row: 2; align-self: start; }
+  .chapter-layout .chapter-art { grid-column: 2; grid-row: 1 / 3; }
+
+  .chapter-copy h2 {
+    font-size: clamp(2.3rem, 5vw, 4.45rem);
+    line-height: 1.12;
+    font-weight: 900;
+    letter-spacing: -.045em;
+    text-wrap: balance;
+  }
+
+  .chapter-copy h2 em { color: var(--rust); font-style: normal; }
+  .chapter-copy p { margin-top: .7rem; max-inline-size: 25em; }
+  .chapter-copy .chapter-feedback { min-height: 3em; color: #385d57; }
+  .chapter-art { display: block; width: 100%; height: auto; }
+  .chapter-art text { font-family: inherit; }
+  .chapter-art .svg-label { font-size: 23px; font-weight: 800; }
+  .chapter-art .svg-note { font-size: 18px; font-weight: 700; }
+
+  .chapter-action {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: 44px;
+    margin-top: .95rem;
+    padding: .45rem .94rem;
+    border: 1px solid #194f49;
+    border-radius: 999px 999px 999px .65rem;
+    color: #fff4d8;
+    background: #194f49;
+    font-weight: 750;
+  }
+
+  .chapter-action:hover { background: #286658; }
+  .chapter-action svg { width: 1.1rem; height: 1.1rem; }
+
+  .chapter-step {
+    justify-content: flex-end;
+    padding-block: .35rem 1.35rem;
+  }
+
+  .chapter-step a { border: 1px solid currentColor; font-weight: 700; }
+  .chapter-step a:hover { background: #dce9da; }
+  .chapter-step .go-back { margin-right: auto; border-color: transparent; }
+  .ray-chapter .header-inner { padding-block: clamp(1.2rem, 3vw, 2.6rem) .8rem; }
+  .ray-chapter .header h2 { font-size: clamp(2.4rem, 5.3vw, 4.5rem); }
+  .ray-chapter .chapter-step { color: #fff4d4; }
+  .ray-chapter .chapter-step a:hover { color: var(--ink); }
+
+  .window-chapter { background: #edf2dc; }
+  .window-copy .readout {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1.5rem;
+    margin: 1.2rem 0 0;
+  }
+  .readout dt { color: #435e58; font-size: .83rem; }
+  .readout dd { margin: 0; font-weight: 850; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+
+  #depth-art { -webkit-user-select: none; user-select: none; }
+  #depth-track, #depth-source { touch-action: none; -webkit-tap-highlight-color: transparent; cursor: ns-resize; }
+  #depth-source { outline: none; }
+  #depth-source:focus-visible .depth-focus { opacity: 1; }
+  .depth-focus { opacity: 0; }
+
+  .quiz-chapter { background: #f5efdd; }
+  .quiz-copy h2 { font-size: clamp(1.65rem, 3.5vw, 3.05rem); }
+  .quiz-copy .question-location { margin: 0 0 .48rem; color: #415d57; font-size: .91rem; font-weight: 750; }
+
+  .quiz-options {
+    display: grid;
+    gap: .47rem;
+    margin-top: .95rem;
+    max-width: 24rem;
+  }
+
+  .quiz-choice {
+    display: flex;
+    align-items: center;
+    gap: .62rem;
+    min-height: 44px;
+    padding: .35rem .66rem;
+    border: 1px solid #829e92;
+    border-radius: 999px 999px 999px .52rem;
+    color: var(--ink);
+    text-align: left;
+    background: transparent;
+  }
+
+  .quiz-choice span:first-child {
+    display: grid;
+    place-items: center;
+    width: 1.58rem;
+    height: 1.58rem;
+    flex: 0 0 auto;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    font: 700 .92rem Georgia, serif;
+  }
+
+  .quiz-choice:hover { background: #e2ead7; }
+  .quiz-choice[data-state="right"] { color: #f8f4d8; background: #194f49; }
+  .quiz-choice[data-state="retry"] { color: #8b2e20; border-color: #a34532; background: #fae6d1; }
+  .quiz-nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .quiz-nav .chapter-action { margin-top: .4rem; }
+  .quiz-nav .secondary-action { color: var(--ink); background: transparent; }
+  .quiz-nav .secondary-action:hover { background: #e2ead7; }
+
+  @media (max-width: 46rem) {
+    .mast-inner { align-items: flex-start; flex-direction: column; gap: .05rem; padding-top: .62rem; }
+    .mast a { padding-inline: .48rem; font-size: .86rem; }
+    .split-chapter { align-content: start; }
+    .chapter-layout {
+      grid-template-columns: minmax(0, 1fr);
+      width: min(100% - 2rem, 38rem);
+      gap: .55rem;
+      padding-block: clamp(1.3rem, 5svh, 2.4rem) .7rem;
+    }
+    .chapter-heading, .chapter-controls, .chapter-layout .chapter-art {
+      grid-column: 1;
+      grid-row: auto;
+    }
+    .chapter-controls .chapter-action, .chapter-controls .readout, .chapter-controls .quiz-options {
+      margin-top: 0;
+    }
+    .chapter-copy .chapter-feedback { min-height: 2.8em; }
+    .chapter-step { padding-bottom: .9rem; }
+    .chapter-step a { padding-inline: .63rem; }
+  }
+
+  @media (max-width: 23rem) {
+    .mast a { padding-inline: .39rem; font-size: .81rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="mast">
+    <div class="mast-inner">
+      <h1>光遇见水面</h1>
+      <nav aria-label="课件章节">
+        <a href="#coin-lab" aria-current="page">碗底硬币</a>
+        <a href="#ray-lab">光路实验</a>
+        <a href="#window-lab">水下光窗</a>
+        <a href="#practice">课末练习</a>
+      </nav>
+    </div>
+  </div>
+  <section class="split-chapter" data-chapter id="coin-lab" aria-labelledby="coin-title">
+    <div class="chapter-layout">
+      <div class="chapter-copy chapter-heading">
+        <h2 id="coin-title" tabindex="-1">加水能看见<em>硬币</em>吗？</h2>
+        <p>眼睛和硬币保持原位。</p>
+      </div>
+      <svg id="coin-art" class="chapter-art" viewBox="0 0 760 450" role="img" aria-labelledby="coin-art-title coin-art-desc">
+        <title id="coin-art-title">硬币、碗沿和眼睛的剖面示意图</title>
+        <desc id="coin-art-desc">空碗时，硬币反射的光在碗沿处被挡住。</desc>
+        <defs>
+          <linearGradient id="coin-clay" x2="0" y2="1"><stop stop-color="#d37149"/><stop offset="1" stop-color="#9f3f2d"/></linearGradient>
+          <linearGradient id="coin-water-fill" x2="0" y2="1"><stop stop-color="#a2d2aa"/><stop offset="1" stop-color="#418c79"/></linearGradient>
+          <clipPath id="coin-bowl-clip"><path d="M122 181H510l-42 156q-12 49-68 54H224q-55-3-68-55Z"/></clipPath>
+        </defs>
+        <path d="M35 406c169 13 344 14 536-2m-510 17c106 8 223 9 320 6" fill="none" stroke="#8a9f88" opacity=".6"/>
+        <path d="M101 147c29-25 53-40 94-40m-76 46c32-15 53-21 79-20" fill="none" stroke="#c07355" opacity=".5"/>
+        <path d="M516 364c38 11 76 12 136 0m-108 16c45 6 79 4 109-3" fill="none" stroke="#9eaa8e" opacity=".55"/>
+        <path d="M122 181H510l-42 156q-12 49-68 54H224q-55-3-68-55Z" fill="#f0ddba" opacity=".65"/>
+        <g id="coin-water" clip-path="url(#coin-bowl-clip)" hidden>
+          <path d="M108 195h420v208H108Z" fill="url(#coin-water-fill)" opacity=".88"/>
+          <path d="M109 195h421" fill="none" stroke="#1d6d68" stroke-width="2.5"/>
+          <path d="M144 205c38 5 88-6 132-2s145 6 212-1M171 227q80 10 132 1t167 1" fill="none" stroke="#eff0cf" opacity=".65" stroke-width="1.8"/>
+          <path d="M191 196l59 183h27l-30-183m172 0-15 183h-25l7-183" fill="#f0e6aa" opacity=".24"/>
+        </g>
+        <ellipse cx="219" cy="363" rx="30" ry="11" fill="#75422b" opacity=".25"/>
+        <path d="M190 355v7c0 11 46 11 46 0v-7Z" fill="#b26331" stroke="#843c29" stroke-width="2"/>
+        <ellipse cx="213" cy="355" rx="23" ry="8" fill="#ffce71" stroke="#9b5029" stroke-width="2"/>
+        <ellipse cx="213" cy="355" rx="17" ry="4.8" fill="none" stroke="#ba6b31"/>
+        <text x="208" y="328" class="svg-note" text-anchor="middle" fill="#603723">硬币</text>
+        <path d="M122 181l35 156q13 49 67 54h176q56-5 68-54l42-156" stroke="url(#coin-clay)" stroke-width="18" stroke-linecap="round" fill="none"/>
+        <path d="M125 180l35 150q12 49 66 55h174q48-5 61-52l42-152" fill="none" stroke="#f5ac75" stroke-width="2.2" opacity=".85"/>
+        <path d="M486 182h41" fill="none" stroke="#a74931" stroke-width="12" stroke-linecap="round"/>
+        <text x="510" y="143" class="svg-note" text-anchor="middle" fill="#743c2d">碗沿</text>
+        <path d="M630 127q29-30 58 0-29 30-58 0Z" fill="#fff6dc" stroke="#28534b" stroke-width="2.5"/>
+        <circle cx="660" cy="127" r="10" fill="#28534b"/>
+        <circle cx="656" cy="123" r="3.2" fill="#fff6dc"/>
+        <path d="M629 105q27-16 48-5" stroke="#477467" fill="none" stroke-linecap="round" stroke-width="2"/>
+        <text x="659" y="173" class="svg-note" text-anchor="middle" fill="#28534b">眼睛</text>
+        <g id="coin-dry-ray" fill="none" stroke="#ab3e28" stroke-width="3.3" stroke-linecap="round">
+          <path id="coin-blocked-path" stroke-dasharray="7 6"/>
+          <path id="coin-block-x" d="M-5-5 5 5m0-10L-5 5"/>
+        </g>
+        <g id="coin-wet-ray" hidden fill="none" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+          <path id="coin-water-ray" stroke="#f9db86"/>
+          <path id="coin-air-ray" stroke="#a63b26"/>
+          <path id="coin-ray-normal" stroke="#396b62" stroke-dasharray="4 4" stroke-width="1.4"/>
+          <circle id="coin-refraction-point" r="4.5" fill="#f8e9b9" stroke="#245753" stroke-width="2"/>
+        </g>
+      </svg>
+      <div class="chapter-copy chapter-controls">
+        <button type="button" class="chapter-action" id="coin-toggle" aria-controls="coin-art">
+          <svg viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M9 2C8 5 4 7 4 11a5 5 0 0 0 10 0c0-4-4-6-5-9Z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 11.5c.2 1.1.7 1.5 1.5 1.8" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+          <span id="coin-action">加水</span>
+        </button>
+        <p class="chapter-feedback" id="coin-feedback" role="status">从图中眼睛的位置看，硬币被碗沿挡住。</p>
+      </div>
+    </div>
+    <div class="chapter-step"><a href="#ray-lab">去看光线怎样偏折 →</a></div>
+  </section>
+  <section class="ray-chapter" data-chapter id="ray-lab" aria-labelledby="ray-title">
+  <header class="header">
+    <svg class="header-curve" viewBox="0 0 500 240" aria-hidden="true" focusable="false">
+      <path d="M14 141C152 24 319 12 495 58M34 184C208 79 357 77 521 126M139 225C282 149 389 154 512 197" fill="none" stroke="currentColor" stroke-width="1.2"/>
+      <path d="M371 24l15-14m-7 23 17-7m-3 21 17-1" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>
+    <div class="header-inner">
+      <div>
+        <h2 id="ray-title" tabindex="-1">沿<span>法线</span>量角</h2>
+        <p>拖动光源，看看光线和法线的夹角怎么变。</p>
+      </div>
+      <div class="directions" role="group" aria-label="入射方向">
+        <button class="direction" type="button" data-from="air" aria-pressed="true" aria-label="空气到水">
+          空气 <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2v11m-4-4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> 水
+        </button>
+        <button class="direction" type="button" data-from="water" aria-pressed="false" aria-label="水到空气">
+          水 <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 14V3m-4 4 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> 空气
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <section aria-label="光穿过空气与水的交界面">
+    <div class="pond">
+      <svg id="diagram" viewBox="0 0 1240 520" data-from="air" data-total="false"
+           aria-label="空气和水的光路图" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="sun" x2="0" y2="1">
+            <stop stop-color="#ffd87e"/>
+            <stop offset="1" stop-color="#f4a762"/>
+          </linearGradient>
+          <linearGradient id="caustic" x2="0" y2="1">
+            <stop stop-color="#b4e4be" stop-opacity=".27"/>
+            <stop offset="1" stop-color="#74c5ae" stop-opacity="0"/>
+          </linearGradient>
+          <pattern id="print-dots" width="13" height="13" patternUnits="userSpaceOnUse">
+            <circle cx="3" cy="3" r=".7" fill="#28494a" opacity=".26"/>
+            <circle cx="9" cy="10" r=".48" fill="#b04b31" opacity=".25"/>
+          </pattern>
+          <clipPath id="sun-edge"><circle cx="1043" cy="122" r="48"/></clipPath>
+          <g id="fish" fill="currentColor">
+            <path d="M0 0c14-11 26-9 35 0-9 9-21 11-35 0l-11 7 2-7-2-7Z"/>
+            <circle cx="28" cy="-1" r="1.1" fill="#104d57"/>
+          </g>
+          <g id="reed" fill="none" stroke="currentColor" stroke-linecap="round">
+            <path d="M0 0C-8-23 16-31 1-60M0 0C15-12 27-23 25-46M-2-8C-17-23-31-21-35-37" stroke-width="2.6"/>
+            <path d="M3-35c-9-3-12-8-13-15M15-28c10-2 13-7 16-13M-16-23c-7 2-11-1-15-4" stroke-width="2"/>
+          </g>
+        </defs>
+
+        <g class="art" aria-hidden="true">
+          <path d="M0 240h1240" stroke="#2f625d" stroke-width="1.45"/>
+          <path d="M0 243c57 11 113-7 174-3s132 6 202 3m528-1c67-7 88 8 151 4s127 2 185-5"
+                fill="none" stroke="#d5eed0" stroke-width="2" opacity=".64"/>
+          <g opacity=".76">
+            <circle cx="1043" cy="122" r="60" fill="none" stroke="#d38b60" stroke-dasharray="1 6"/>
+            <circle cx="1043" cy="122" r="48" fill="url(#sun)"/>
+            <path d="M982 130h125m-126 8h129m-128 10h124m-121 10h120" stroke="#fcf0c5" stroke-width="1.1"
+                  clip-path="url(#sun-edge)"/>
+            <circle cx="1043" cy="122" r="48" fill="url(#print-dots)" opacity=".48"/>
+          </g>
+          <path d="M163 95q12-10 22 0 10-10 22 0m48 27q9-7 17 0 7-7 16 0m625 39q11-8 20 0 8-8 19 0"
+                fill="none" stroke="#37635c" stroke-width="1.6" stroke-linecap="round" opacity=".62"/>
+          <path d="M0 236c55-12 94-19 149-12 40 5 84 9 127 8m693 0c40-5 76-8 108-3 41 7 102 9 163 3"
+                fill="none" stroke="#8e9c7a" stroke-width="1" opacity=".59"/>
+
+          <path d="M32 241h25l237 279H169Zm268 0h27l24 279h-59Zm579 0h29l163 279h-107Zm190 0h37l128 165v114h-57Z"
+                fill="url(#caustic)"/>
+          <g fill="none" stroke="#8fd0bd" opacity=".4" stroke-width="1.15">
+            <path d="M0 268c59 10 73-3 117-4s71 10 131 5 115-8 171-2m409 0c65 5 86 3 129-4s124 8 157 4 94-7 126-3"/>
+            <path d="M0 290c52-4 83 5 144 4s106-9 164-6m595 17c53-11 114 10 165 6s103-7 172-1"/>
+            <path d="M50 360c89-24 144 23 238 2m618 57c109-17 206 19 334-2"/>
+          </g>
+          <g color="#a7c9b0" opacity=".63">
+            <use href="#fish" transform="translate(965 373) scale(.83)"/>
+            <use href="#fish" transform="translate(1004 396) scale(.5)"/>
+            <use href="#fish" transform="translate(1128 345) scale(-.64 .64)"/>
+            <use href="#fish" transform="translate(765 482) scale(.43)"/>
+            <use href="#fish" transform="translate(176 404) scale(-.88 .88)"/>
+            <use href="#fish" transform="translate(210 425) scale(-.54 .54)"/>
+          </g>
+          <g fill="none" stroke="#9acaba" stroke-width="1.1" opacity=".59">
+            <circle cx="442" cy="426" r="4"/><circle cx="448" cy="410" r="2.2"/>
+            <circle cx="785" cy="458" r="4"/><circle cx="796" cy="438" r="2.5"/><circle cx="791" cy="426" r="1.6"/>
+            <circle cx="267" cy="330" r="6"/><circle cx="275" cy="311" r="2.9"/>
+            <circle cx="1087" cy="440" r="5"/><circle cx="1081" cy="415" r="3.5"/>
+          </g>
+          <path d="M0 505q110-24 229-8t219 10q108 3 191 1t174 0q94 2 152-9t275 3v18H0Z" fill="#073b4c" opacity=".73"/>
+          <g color="#63a89f" opacity=".65">
+            <use href="#reed" transform="translate(58 513) scale(1.25)"/>
+            <use href="#reed" transform="translate(111 516) scale(.75)"/>
+            <use href="#reed" transform="translate(424 517) scale(.59)"/>
+            <use href="#reed" transform="translate(818 518) scale(-.61 .61)"/>
+            <use href="#reed" transform="translate(1139 518) scale(-1.16 1.16)"/>
+            <use href="#reed" transform="translate(1198 515) scale(.84)"/>
+          </g>
+          <text class="medium sky-ink" id="air-label" x="72" y="218">空气</text>
+          <text class="medium water-ink" id="water-label" x="72" y="279">水</text>
+        </g>
+
+        <g id="optics" transform="translate(620 240)">
+          <g aria-hidden="true" class="art">
+            <path class="normal" d="M0-214V0" stroke="#416962"/>
+            <path class="normal" d="M0 0v223" stroke="#9dd1be"/>
+            <text x="11" y="-199" class="normal-label sky-ink">法线</text>
+            <path d="M0 13h13V0" fill="none" stroke="#9dd1be" stroke-width="1.1" opacity=".77"/>
+          </g>
+          <path id="track" class="ruler-mark track" data-medium="air" aria-hidden="true"/>
+          <g id="tickmarks" aria-hidden="true"></g>
+          <g id="secondary" class="scattering" aria-hidden="true"><path/></g>
+          <g id="incident-ray" class="ray" aria-hidden="true"><line class="beam"/><path class="arrow" d="M-7-5 0 0l-7 5"/></g>
+          <g id="exit-ray" class="ray" aria-hidden="true"><line class="beam"/><path class="arrow" d="M-7-5 0 0l-7 5"/></g>
+          <g id="incident-measure" class="measure" aria-hidden="true"><path/><text text-anchor="end" dominant-baseline="middle"/></g>
+          <g id="exit-measure" class="measure" aria-hidden="true"><path/><text text-anchor="start" dominant-baseline="middle"/></g>
+          <circle class="contact-ring art" r="4.5" aria-hidden="true"/>
+          <path id="track-hit" class="track-hit" aria-hidden="true"/>
+          <g id="light-source" role="slider" tabindex="0" aria-label="入射角" aria-describedby="slider-help"
+             aria-valuemin="0" aria-valuemax="76" aria-valuenow="44" aria-valuetext="44 度">
+            <circle class="source-hit" r="33"/>
+            <g aria-hidden="true">
+              <circle class="source-halo art" r="23"/>
+              <circle class="source-focus art" r="23"/>
+              <circle class="source-ring art" r="15"/>
+              <circle class="source-lens art" r="8"/>
+              <circle class="source-grip art" cx="-2.5" cy="-2.5" r="2.4"/>
+              <text class="source-label art" text-anchor="middle" y="-33">光源</text>
+            </g>
+          </g>
+        </g>
+      </svg>
+    </div>
+
+    <p class="observation" id="observation" role="status">
+      <strong id="phenomenon">向法线偏折</strong>
+      <span id="explanation">折射角小于入射角。</span>
+    </p>
+    <p class="sr-only" id="slider-help">用方向键改变入射角，Home 和 End 跳到最小和最大角度。角度从法线量起。</p>
+    <noscript><p class="observation">启用 JavaScript 后可操作光路图。</p></noscript>
+  </section>
+    <div class="chapter-step"><a class="go-back" href="#coin-lab">← 碗底硬币</a><a href="#window-lab">看看哪些光能出水 →</a></div>
+  </section>
+  <section class="split-chapter window-chapter" data-chapter id="window-lab" aria-labelledby="window-title">
+    <div class="chapter-layout">
+      <div class="chapter-copy chapter-heading window-copy">
+        <h2 id="window-title" tabindex="-1">水面有一扇<em>光窗</em></h2>
+        <p>拖动水下的灯。灯越深，水面亮带会变宽还是变窄？</p>
+      </div>
+      <svg id="depth-art" class="chapter-art" viewBox="0 0 760 440" aria-label="水下光源的出水范围">
+        <defs>
+          <linearGradient id="window-pool" x2="0" y2="1"><stop stop-color="#166c70"/><stop offset="1" stop-color="#083d51"/></linearGradient>
+          <linearGradient id="window-cone" x2="0" y2="1"><stop stop-color="#fff0a9" stop-opacity=".19"/><stop offset="1" stop-color="#ffc772" stop-opacity=".52"/></linearGradient>
+        </defs>
+        <g aria-hidden="true">
+          <path d="M23 124c62-63 173-98 300-102s277 14 416 102" fill="#f7e7b9"/>
+          <path d="M17 128H744q-16 187-62 242c-42 44-120 57-298 56S76 406 50 347C32 309 22 198 17 128Z" fill="url(#window-pool)"/>
+          <path d="M17 128H744" stroke="#223f3c" stroke-width="2.25"/>
+          <path d="M38 149c45 9 77-5 124 0m447 45c43-8 72 6 112 0M45 311c74-12 90 22 166 8m367 34c43 7 69-7 102-10" stroke="#bfe2c4" stroke-width="1.4" fill="none" opacity=".53"/>
+          <path d="M96 368c14-10 12-30 2-44m-2 44c-6-14-19-21-22-35m22 35c15-5 19-15 24-26m503 34c-18-9-11-40-6-54m6 54c12-18 15-29 29-31" fill="none" stroke="#8dc1a4" stroke-width="3" opacity=".64" stroke-linecap="round"/>
+          <text x="45" y="111" class="svg-label" fill="#30554d">空气</text>
+          <text x="45" y="165" class="svg-label" fill="#e0f0d8">水</text>
+          <path id="window-cone-shape" fill="url(#window-cone)"/>
+          <path id="window-limits" fill="none" stroke="#ffe9a0" stroke-width="1.8" stroke-dasharray="6 6"/>
+          <path id="window-air-rays" fill="none" stroke="#ac4629" stroke-width="2.9" stroke-linecap="round"/>
+          <path id="window-water-rays" fill="none" stroke="#ffec9c" stroke-width="2.7" stroke-linecap="round"/>
+          <path id="window-reflected-rays" fill="none" stroke="#b0e1cf" stroke-width="1.8" stroke-linecap="round" opacity=".8"/>
+          <path id="window-interval" stroke="#fff0a1" stroke-width="8" stroke-linecap="round"/>
+          <path d="M380 198v120" fill="none" stroke="#fff0cb" stroke-width="1.6" stroke-dasharray="3 7" opacity=".75"/>
+        </g>
+        <path id="depth-track" d="M380 198v120" fill="none" stroke="transparent" stroke-width="66" pointer-events="stroke" aria-hidden="true"/>
+        <g id="depth-source" role="slider" tabindex="0" aria-label="水下灯深度" aria-describedby="depth-help"
+           aria-valuemin="0.7" aria-valuemax="1.9" aria-valuenow="1.2" aria-valuetext="1.2 米">
+          <circle r="38" fill="transparent" pointer-events="all"/>
+          <g aria-hidden="true" pointer-events="none">
+            <circle class="depth-focus" r="33" fill="none" stroke="#ffdc88" stroke-width="3" stroke-dasharray="4 5"/>
+            <circle r="23" fill="#124a50" stroke="#ffe5a1" stroke-width="3"/>
+            <path d="M-9 0H9M-7-6H7M-7 6H7" stroke="#ffe5a1" stroke-width="2.6" stroke-linecap="round"/>
+          </g>
+        </g>
+      </svg>
+      <div class="chapter-copy chapter-controls window-copy">
+        <dl class="readout">
+          <div><dt>深度</dt><dd id="depth-readout">1.2 m</dd></div>
+          <div><dt>出水宽度</dt><dd id="window-readout">2.7 m</dd></div>
+        </dl>
+        <p id="window-feedback" class="chapter-feedback" role="status">亮带内的光可以穿出水面。</p>
+      </div>
+      <p id="depth-help" class="sr-only">沿竖线移动水下灯，方向键也可以调整深度。</p>
+    </div>
+    <div class="chapter-step"><a class="go-back" href="#ray-lab">← 光路实验</a><a href="#practice">去做课末练习 →</a></div>
+  </section>
+
+  <section class="split-chapter quiz-chapter" data-chapter id="practice" aria-labelledby="quiz-title">
+    <div class="chapter-layout">
+      <div class="chapter-copy chapter-heading quiz-copy">
+        <p class="question-location" id="question-location">第 1 题，共 3 题</p>
+        <h2 id="quiz-title" tabindex="-1"></h2>
+      </div>
+      <svg id="quiz-art" class="chapter-art" viewBox="0 0 680 412" role="img" aria-labelledby="quiz-svg-title quiz-svg-desc">
+        <title id="quiz-svg-title">练习题的入射光与三条候选光路</title>
+        <desc id="quiz-svg-desc"></desc>
+        <defs>
+          <linearGradient id="quiz-water" x2="0" y2="1"><stop stop-color="#1d7272"/><stop offset="1" stop-color="#0e4b5a"/></linearGradient>
+        </defs>
+        <path d="M32 179C102 84 216 28 337 22 469 17 604 77 651 179Z" fill="#f6e6b9"/>
+        <path d="M32 179H651q-20 143-109 186c-72 35-332 39-410-10C70 316 44 286 32 179Z" fill="url(#quiz-water)"/>
+        <path d="M32 179H651" stroke="#254a42" stroke-width="2"/>
+        <path d="M340 46v133" stroke="#567c6b" stroke-width="1.5" stroke-dasharray="4 5"/>
+        <path d="M340 179v166" stroke="#a8d2c0" stroke-width="1.5" stroke-dasharray="4 5"/>
+        <text x="353" y="64" class="svg-note" fill="#426759">法线</text>
+        <text x="98" y="161" class="svg-label" fill="#31594f">空气</text>
+        <text x="99" y="218" class="svg-label" fill="#e5f0d6">水</text>
+        <path id="quiz-incident" fill="none" stroke-linecap="round" stroke-width="3.9"/>
+        <text id="quiz-angle" class="svg-note" text-anchor="end"></text>
+        <g id="quiz-rays"></g>
+        <circle cx="340" cy="179" r="5" fill="#fff1c7" stroke="#235a50" stroke-width="2"/>
+      </svg>
+      <div class="chapter-copy chapter-controls quiz-copy">
+        <div class="quiz-options" id="quiz-options" role="group" aria-labelledby="quiz-title"></div>
+        <p class="chapter-feedback" id="quiz-feedback" role="status">选一条图中的光路。</p>
+        <div class="quiz-nav">
+          <button class="chapter-action secondary-action" id="quiz-previous" type="button" hidden>上一题</button>
+          <button class="chapter-action" id="quiz-next" type="button">下一题 →</button>
+        </div>
+      </div>
+    </div>
+    <div class="chapter-step"><a class="go-back" href="#window-lab">← 水下光窗</a><a href="#coin-lab">回到开场 ↗</a></div>
+  </section>
+</main>
+
+<script>
+  const svg = document.querySelector("#diagram");
+  const optics = document.querySelector("#optics");
+  const source = document.querySelector("#light-source");
+  const sourceLabel = source.querySelector("text");
+  const track = document.querySelector("#track");
+  const trackHit = document.querySelector("#track-hit");
+  const tickmarks = document.querySelector("#tickmarks");
+  const incidentRay = document.querySelector("#incident-ray");
+  const exitRay = document.querySelector("#exit-ray");
+  const incidentMeasure = document.querySelector("#incident-measure");
+  const exitMeasure = document.querySelector("#exit-measure");
+  const secondary = document.querySelector("#secondary");
+  const observation = document.querySelector("#observation");
+  const phenomenon = document.querySelector("#phenomenon");
+  const explanation = document.querySelector("#explanation");
+  const directionButtons = [...document.querySelectorAll("[data-from][type='button']")];
+  const media = { air: 1.00, water: 1.33 };
+  const radiansPerDegree = Math.PI / 180;
+  const criticalAngle = Math.asin(media.air / media.water) / radiansPerDegree;
+  const radius = 177;
+  const maxAngle = 76;
+  const phone = window.matchMedia("(max-width: 520px)");
+  const tablet = window.matchMedia("(max-width: 930px)");
+  let incidence = 44;
+  let from = "air";
+  let pointer = null;
+
+  function point(angle, distance, side, horizontal) {
+    const radians = angle * radiansPerDegree;
+    return {
+      x: horizontal * distance * Math.sin(radians),
+      y: side * distance * Math.cos(radians)
+    };
+  }
+
+  function position({ x, y }) {
+    return x.toFixed(3) + " " + y.toFixed(3);
+  }
+
+  function arc(angle, distance, side, horizontal) {
+    const sweep = side * horizontal < 0 ? 1 : 0;
+    const start = point(0, distance, side, horizontal);
+    const end = point(angle, distance, side, horizontal);
+    return "M" + position(start) + "A" + distance + " " + distance + " 0 0 " + sweep + " " + position(end);
+  }
+
+  function fitCanvas() {
+    const width = phone.matches ? 440 : tablet.matches ? 820 : 1240;
+    const left = (1240 - width) / 2;
+    svg.setAttribute("viewBox", left + " 0 " + width + " 520");
+    const labelX = phone.matches ? left + width - 18 : left + (tablet.matches ? 44 : 72);
+    const airLabel = document.querySelector("#air-label");
+    const waterLabel = document.querySelector("#water-label");
+    for (const label of [airLabel, waterLabel]) {
+      label.setAttribute("x", labelX);
+      label.setAttribute("text-anchor", phone.matches ? "end" : "start");
+    }
+    airLabel.setAttribute("y", phone.matches ? 147 : 218);
+    waterLabel.setAttribute("y", phone.matches ? 339 : 279);
+  }
+
+  function drawRuler() {
+    const side = from === "air" ? -1 : 1;
+    const path = arc(maxAngle, radius, side, -1);
+    track.dataset.medium = from;
+    track.setAttribute("d", path);
+    trackHit.setAttribute("d", path);
+
+    const marks = Array.from({ length: 8 }, (_, index) => {
+      const angle = index * 10;
+      const length = index % 3 === 0 ? 11 : 6;
+      const mark = document.createElementNS(svg.namespaceURI, "path");
+      mark.setAttribute("class", "ruler-mark");
+      mark.dataset.medium = from;
+      mark.setAttribute("d", "M" + position(point(angle, radius - length, side, -1)) +
+        "L" + position(point(angle, radius, side, -1)));
+      return mark;
+    });
+    tickmarks.replaceChildren(...marks);
+  }
+
+  function drawRay(group, start, end) {
+    const beam = group.querySelector("line");
+    beam.setAttribute("x1", start.x);
+    beam.setAttribute("y1", start.y);
+    beam.setAttribute("x2", end.x);
+    beam.setAttribute("y2", end.y);
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const direction = Math.atan2(dy, dx) / radiansPerDegree;
+    const tip = { x: start.x + dx * .61, y: start.y + dy * .61 };
+    group.querySelector(".arrow").setAttribute("transform", "translate(" + position(tip) + ") rotate(" + direction + ")");
+  }
+
+  function readableAngle(angle) {
+    return angle.toFixed(1).replace(/\.0$/, "");
+  }
+
+  function showAngle(group, name, angle, side, horizontal, distance) {
+    group.dataset.medium = side < 0 ? "air" : "water";
+    group.querySelector("path").setAttribute("d", angle ? arc(angle, distance, side, horizontal) : "");
+    const label = group.querySelector("text");
+    const anchor = point(angle, distance + 13, side, horizontal);
+    label.setAttribute("x", anchor.x + horizontal * 11);
+    label.setAttribute("y", anchor.y);
+    label.textContent = name + " " + readableAngle(angle) + "°";
+  }
+
+  function report(total, critical) {
+    let title, note;
+    if (incidence === 0) {
+      title = "垂直入射";
+      note = "光沿法线传播，方向不变。";
+    } else if (total) {
+      title = "全反射";
+      note = "超过临界角（约 " + criticalAngle.toFixed(1) + "°），光全部反射回水中。";
+    } else if (critical) {
+      title = "达到临界角";
+      note = "折射光沿水面传播。";
+    } else if (from === "air") {
+      title = "向法线偏折";
+      note = "折射角小于入射角。";
+    } else {
+      title = "远离法线偏折";
+      note = "折射角大于入射角。";
+    }
+    if (phenomenon.textContent !== title) phenomenon.textContent = title;
+    if (explanation.textContent !== note) explanation.textContent = note;
+    observation.dataset.total = String(total);
+  }
+
+  function render() {
+    const side = from === "air" ? -1 : 1;
+    const destination = from === "air" ? "water" : "air";
+    const sine = media[from] / media[destination] * Math.sin(incidence * radiansPerDegree);
+    const total = sine > 1 + 1e-9;
+    const critical = Math.abs(sine - 1) < 1e-9;
+    const exitAngle = total ? incidence : Math.asin(Math.min(sine, 1)) / radiansPerDegree;
+    const exitSide = total ? side : -side;
+    const start = point(incidence, radius, side, -1);
+    const end = point(exitAngle, radius, exitSide, 1);
+    const origin = { x: 0, y: 0 };
+
+    svg.dataset.from = from;
+    svg.dataset.total = String(total);
+    source.setAttribute("transform", "translate(" + position(start) + ")");
+    sourceLabel.setAttribute("y", from === "air" ? -33 : 39);
+    drawRay(incidentRay, start, origin);
+    drawRay(exitRay, origin, end);
+    showAngle(incidentMeasure, "入射角", incidence, side, -1, 57);
+    showAngle(exitMeasure, total ? "反射角" : "折射角", exitAngle, exitSide, 1, 67);
+
+    const reflected = point(incidence, radius * .66, side, 1);
+    secondary.dataset.medium = from;
+    secondary.querySelector("path").setAttribute("d", total || incidence === 0 ? "" : "M0 0L" + position(reflected));
+    source.setAttribute("aria-valuenow", incidence);
+    source.setAttribute("aria-valuetext", incidence + " 度，" + (total ? "反射角 " : "折射角 ") + readableAngle(exitAngle) + " 度");
+    report(total, critical);
+  }
+
+  function setIncidence(angle) {
+    const next = Math.min(maxAngle, Math.max(0, Math.round(angle)));
+    if (next === incidence) return;
+    incidence = next;
+    render();
+  }
+
+  function adjustFromPointer(event) {
+    const matrix = optics.getScreenCTM();
+    if (!matrix) return;
+    const cursor = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    const side = from === "air" ? -1 : 1;
+    setIncidence(Math.atan2(-cursor.x, cursor.y * side) / radiansPerDegree);
+  }
+
+  svg.addEventListener("pointerdown", (event) => {
+    if (pointer !== null || event.button !== 0) return;
+    const onTrack = event.target === trackHit;
+    if (!onTrack && !source.contains(event.target)) return;
+    event.preventDefault();
+    source.focus({ preventScroll: true });
+    pointer = event.pointerId;
+    svg.setPointerCapture(pointer);
+    svg.dataset.dragging = "true";
+    if (onTrack) adjustFromPointer(event);
+  });
+
+  svg.addEventListener("pointermove", (event) => {
+    if (pointer === event.pointerId) adjustFromPointer(event);
+  });
+
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    svg.addEventListener(type, (event) => {
+      if (pointer !== event.pointerId) return;
+      pointer = null;
+      delete svg.dataset.dragging;
+    });
+  }
+
+  source.addEventListener("keydown", (event) => {
+    const steps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageUp: 10, PageDown: -10 };
+    if (Object.hasOwn(steps, event.key)) {
+      setIncidence(incidence + steps[event.key]);
+    } else if (event.key === "Home" || event.key === "End") {
+      setIncidence(event.key === "Home" ? 0 : maxAngle);
+    } else {
+      return;
+    }
+    event.preventDefault();
+  });
+
+  for (const button of directionButtons) {
+    button.addEventListener("click", () => {
+      from = button.dataset.from;
+      for (const item of directionButtons) item.setAttribute("aria-pressed", String(item === button));
+      drawRuler();
+      render();
+    });
+  }
+
+  for (const breakpoint of [phone, tablet]) breakpoint.addEventListener("change", fitCanvas);
+  fitCanvas();
+  drawRuler();
+  render();
+  const chapters = [...document.querySelectorAll("[data-chapter]")];
+  const chapterLinks = [...document.querySelectorAll(".mast nav a")];
+
+  function showChapter(moveFocus = false) {
+    const chapter = chapters.find((page) => "#" + page.id === location.hash) || chapters[0];
+    for (const page of chapters) page.hidden = page !== chapter;
+    for (const link of chapterLinks) {
+      if (link.hash === "#" + chapter.id) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    if (moveFocus) {
+      chapter.querySelector("h2").focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+  }
+
+  window.addEventListener("hashchange", () => showChapter(true));
+  showChapter();
+  if (location.hash) window.addEventListener("load", () => window.scrollTo(0, 0), { once: true });
+
+  const coin = { x: 213, y: 355 };
+  const eye = { x: 653, y: 127 };
+  const waterline = 195;
+  const blockedX = 497;
+  const blockedY = coin.y + (eye.y - coin.y) * (blockedX - coin.x) / (eye.x - coin.x);
+  document.querySelector("#coin-blocked-path").setAttribute("d", "M" + position(coin) + "L" + position({ x: blockedX, y: blockedY }));
+  document.querySelector("#coin-block-x").setAttribute("transform", "translate(" + blockedX + " " + blockedY + ")");
+
+  // Find the surface point where the two ray segments satisfy Snell's law.
+  let leftEdge = coin.x;
+  let rightEdge = eye.x;
+  for (let step = 0; step < 36; step++) {
+    const middle = (leftEdge + rightEdge) / 2;
+    const waterDx = middle - coin.x;
+    const airDx = eye.x - middle;
+    const waterSin = waterDx / Math.hypot(waterDx, coin.y - waterline);
+    const airSin = airDx / Math.hypot(airDx, waterline - eye.y);
+    if (media.water * waterSin > media.air * airSin) rightEdge = middle;
+    else leftEdge = middle;
+  }
+
+  const entry = { x: (leftEdge + rightEdge) / 2, y: waterline };
+  document.querySelector("#coin-water-ray").setAttribute("d", "M" + position(coin) + "L" + position(entry));
+  document.querySelector("#coin-air-ray").setAttribute("d", "M" + position(entry) + "L" + position(eye));
+  document.querySelector("#coin-ray-normal").setAttribute("d", "M" + entry.x + " 171v50");
+  const coinInterface = document.querySelector("#coin-refraction-point");
+  coinInterface.setAttribute("cx", entry.x);
+  coinInterface.setAttribute("cy", entry.y);
+
+  const coinToggle = document.querySelector("#coin-toggle");
+  let filled = false;
+  coinToggle.addEventListener("click", () => {
+    filled = !filled;
+    for (const id of ["coin-water", "coin-wet-ray"]) {
+      document.getElementById(id).toggleAttribute("hidden", !filled);
+    }
+    document.querySelector("#coin-dry-ray").toggleAttribute("hidden", filled);
+    document.querySelector("#coin-action").textContent = filled ? "倒掉水" : "加水";
+    const result = filled ? "硬币反射的光在水面偏折，越过碗沿进入眼睛。" : "从图中眼睛的位置看，硬币被碗沿挡住。";
+    document.querySelector("#coin-feedback").textContent = result;
+    document.querySelector("#coin-art-desc").textContent = result;
+  });
+
+  const depthArt = document.querySelector("#depth-art");
+  const depthSource = document.querySelector("#depth-source");
+  const depthTrack = document.querySelector("#depth-track");
+  const windowLine = 128;
+  const windowX = 380;
+  const depthLow = 7;
+  const depthHigh = 19;
+  let depth = 12;
+  let depthPointer = null;
+
+  function drawWindow(explain = false) {
+    const light = { x: windowX, y: windowLine + depth * 10 };
+    const halfWidth = depth * 10 * Math.tan(criticalAngle * radiansPerDegree);
+    const near = { x: windowX - halfWidth, y: windowLine };
+    const far = { x: windowX + halfWidth, y: windowLine };
+    const line = "M" + position(near) + "L" + position(light) + "L" + position(far);
+    document.querySelector("#window-cone-shape").setAttribute("d", line + "Z");
+    document.querySelector("#window-limits").setAttribute("d", line);
+    document.querySelector("#window-interval").setAttribute("d", "M" + position(near) + "L" + position(far));
+
+    let waterRays = "";
+    let airRays = "";
+    let shadows = "";
+    for (const angle of [-55, -42, -27, 0, 27, 42, 55]) {
+      const surface = { x: light.x + depth * 10 * Math.tan(angle * radiansPerDegree), y: windowLine };
+      const incidentPath = "M" + position(light) + "L" + position(surface);
+      const sine = media.water / media.air * Math.sin(angle * radiansPerDegree);
+      if (Math.abs(sine) > 1) {
+        const bounce = point(Math.abs(angle), 70, 1, Math.sign(angle));
+        shadows += incidentPath + "l" + position(bounce);
+      } else {
+        const outgoing = point(Math.asin(Math.abs(sine)) / radiansPerDegree, 86, -1, Math.sign(angle));
+        waterRays += incidentPath;
+        airRays += "M" + position(surface) + "l" + position(outgoing);
+      }
+    }
+
+    document.querySelector("#window-air-rays").setAttribute("d", airRays);
+    document.querySelector("#window-water-rays").setAttribute("d", waterRays);
+    document.querySelector("#window-reflected-rays").setAttribute("d", shadows);
+    depthSource.setAttribute("transform", "translate(" + position(light) + ")");
+    depthSource.setAttribute("aria-valuenow", (depth / 10).toFixed(1));
+    const width = (2 * halfWidth / 100).toFixed(1);
+    depthSource.setAttribute("aria-valuetext", (depth / 10).toFixed(1) + " 米，出水宽度约 " + width + " 米");
+    document.querySelector("#depth-readout").textContent = (depth / 10).toFixed(1) + " m";
+    document.querySelector("#window-readout").textContent = width + " m";
+    const feedback = document.querySelector("#window-feedback");
+    const explanationText = "灯越深，水面亮带越宽。临界角仍是约 " + criticalAngle.toFixed(1) + "°。";
+    if (explain && feedback.textContent !== explanationText) feedback.textContent = explanationText;
+  }
+
+  function setDepth(value) {
+    const next = Math.min(depthHigh, Math.max(depthLow, Math.round(value)));
+    if (next === depth) return;
+    depth = next;
+    drawWindow(true);
+  }
+
+  function depthFromPointer(event) {
+    const matrix = depthArt.getScreenCTM();
+    if (!matrix) return;
+    const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    setDepth((local.y - windowLine) / 10);
+  }
+
+  depthArt.addEventListener("pointerdown", (event) => {
+    if (depthPointer !== null || event.button !== 0) return;
+    const onTrack = event.target === depthTrack;
+    if (!onTrack && !depthSource.contains(event.target)) return;
+    event.preventDefault();
+    depthSource.focus({ preventScroll: true });
+    depthPointer = event.pointerId;
+    depthArt.setPointerCapture(depthPointer);
+    if (onTrack) depthFromPointer(event);
+  });
+
+  depthArt.addEventListener("pointermove", (event) => {
+    if (event.pointerId === depthPointer) depthFromPointer(event);
+  });
+
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    depthArt.addEventListener(type, (event) => {
+      if (event.pointerId === depthPointer) depthPointer = null;
+    });
+  }
+
+  depthSource.addEventListener("keydown", (event) => {
+    const steps = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1, PageUp: -5, PageDown: 5 };
+    if (Object.hasOwn(steps, event.key)) setDepth(depth + steps[event.key]);
+    else if (event.key === "Home" || event.key === "End") setDepth(event.key === "Home" ? depthLow : depthHigh);
+    else return;
+    event.preventDefault();
+  });
+  drawWindow();
+
+  const questions = [
+    {
+      title: "空气中的光斜射入水，哪条是折射光？",
+      fromSide: -1,
+      angle: 45,
+      answer: 0,
+      success: "对。折射角比 45° 小，光向法线偏折。",
+      paths: [
+        { side: 1, angle: Math.asin(Math.sin(Math.PI / 4) * media.air / media.water) / radiansPerDegree, horizontal: 1, label: "向法线偏折" },
+        { side: 1, angle: 45, horizontal: 1, label: "沿原方向直行", hint: "这是斜射入水。比较折射角与 45° 的大小。" },
+        { side: 1, angle: 65, horizontal: 1, label: "远离法线偏折", hint: "这条光路和法线的夹角更大。回想空气进入水时，夹角是变大还是变小？" }
+      ]
+    },
+    {
+      title: "水中的光沿法线射向水面，会怎样？",
+      fromSide: 1,
+      angle: 0,
+      answer: 1,
+      success: "对。入射角是 0°，折射光沿法线继续传播。",
+      paths: [
+        { side: -1, angle: 34, horizontal: -1, label: "向左偏折", hint: "入射光和法线重合，入射角是 0°。" },
+        { side: -1, angle: 0, horizontal: 1, label: "沿法线直行" },
+        { side: -1, angle: 34, horizontal: 1, label: "向右偏折", hint: "先看虚线。入射光已经沿着法线，出水后方向会变吗？" }
+      ]
+    },
+    {
+      title: "入射角是 55°，水中的光能射入空气吗？",
+      fromSide: 1,
+      angle: 55,
+      answer: 2,
+      success: "对。55° 大于临界角约 48.8°，光全部反射回水中。",
+      paths: [
+        { side: -1, angle: 63, horizontal: 1, label: "穿过水面", hint: "先把 55° 和水到空气的临界角约 48.8° 比一比。" },
+        { side: -1, angle: 90, horizontal: 1, label: "沿水面传播", hint: "只有达到临界角时，折射光才沿水面传播。" },
+        { side: 1, angle: 55, horizontal: 1, label: "反射回水中" }
+      ]
+    }
+  ];
+
+  const quizTitle = document.querySelector("#quiz-title");
+  const quizArtwork = document.querySelector("#quiz-rays");
+  const quizOptions = document.querySelector("#quiz-options");
+  const quizFeedback = document.querySelector("#quiz-feedback");
+  const previousQuestion = document.querySelector("#quiz-previous");
+  const nextQuestion = document.querySelector("#quiz-next");
+  const selections = Array(questions.length).fill(null);
+  const letters = ["A", "B", "C"];
+  const quizCenter = { x: 340, y: 179 };
+  let questionIndex = 0;
+
+  function makeSvg(tag, attributes) {
+    const element = document.createElementNS(svg.namespaceURI, tag);
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+    return element;
+  }
+
+  function drawQuestion(question) {
+    const incoming = point(question.angle, 128, question.fromSide, -1);
+    const start = { x: quizCenter.x + incoming.x, y: quizCenter.y + incoming.y };
+    const ink = question.fromSide < 0 ? "#a63b26" : "#fff0a4";
+    const incomingLine = document.querySelector("#quiz-incident");
+    incomingLine.setAttribute("d", "M" + position(start) + "L" + position(quizCenter));
+    incomingLine.setAttribute("stroke", ink);
+
+    const angleLabel = document.querySelector("#quiz-angle");
+    angleLabel.setAttribute("x", (start.x + quizCenter.x) / 2 - 11);
+    angleLabel.setAttribute("y", (start.y + quizCenter.y) / 2);
+    angleLabel.setAttribute("fill", ink);
+    angleLabel.textContent = question.angle + "°";
+
+    const chosen = selections[questionIndex];
+    quizArtwork.replaceChildren(...question.paths.map((ray, index) => {
+      const path = point(ray.angle, 142, ray.side, ray.horizontal);
+      const end = { x: quizCenter.x + path.x, y: quizCenter.y + path.y };
+      const group = makeSvg("g", {});
+      const selected = chosen === index;
+      const color = ray.side > 0 ? "#fff0a4" : "#a63b26";
+      group.append(makeSvg("path", {
+        d: "M" + position(quizCenter) + "L" + position(end),
+        fill: "none", stroke: color, "stroke-width": selected ? 4 : 2.3,
+        "stroke-linecap": "round", "stroke-dasharray": selected && chosen === question.answer ? "none" : "5 6"
+      }));
+      group.append(makeSvg("circle", {
+        cx: end.x, cy: end.y, r: 13, stroke: color, "stroke-width": 2,
+        fill: selected ? color : ray.side > 0 ? "#175a63" : "#f9edca"
+      }));
+      const letter = makeSvg("text", {
+        x: end.x, y: end.y + 1, "text-anchor": "middle", "dominant-baseline": "middle",
+        "font-size": 16, "font-weight": 800, fill: selected ? ray.side > 0 ? "#194a4b" : "#fff3d3" : color
+      });
+      letter.textContent = letters[index];
+      group.append(letter);
+      return group;
+    }));
+    document.querySelector("#quiz-svg-desc").textContent = question.title + " " +
+      question.paths.map((ray, index) => letters[index] + " " + ray.label).join("；");
+  }
+
+  function refreshAnswer(question) {
+    const chosen = selections[questionIndex];
+    for (const [index, choice] of [...quizOptions.children].entries()) {
+      choice.setAttribute("aria-pressed", String(chosen === index));
+      choice.dataset.state = chosen !== index ? "" : chosen === question.answer ? "right" : "retry";
+    }
+    quizFeedback.textContent = chosen === null ? "选一条图中的光路。" :
+      chosen === question.answer ? question.success : question.paths[chosen].hint;
+    drawQuestion(question);
+  }
+
+  function renderQuestion(focus = false) {
+    const question = questions[questionIndex];
+    document.querySelector("#question-location").textContent =
+      "第 " + (questionIndex + 1) + " 题，共 " + questions.length + " 题";
+    quizTitle.textContent = question.title;
+    quizOptions.replaceChildren(...question.paths.map((ray, index) => {
+      const choice = document.createElement("button");
+      const letter = document.createElement("span");
+      const label = document.createElement("span");
+      choice.type = "button";
+      choice.className = "quiz-choice";
+      letter.textContent = letters[index];
+      label.textContent = ray.label;
+      choice.append(letter, label);
+      choice.addEventListener("click", () => {
+        selections[questionIndex] = index;
+        refreshAnswer(question);
+      });
+      return choice;
+    }));
+    previousQuestion.hidden = questionIndex === 0;
+    nextQuestion.textContent = questionIndex === questions.length - 1 ? "重做三题" : "下一题 →";
+    refreshAnswer(question);
+    if (focus) quizTitle.focus();
+  }
+
+  previousQuestion.addEventListener("click", () => {
+    if (!questionIndex) return;
+    questionIndex--;
+    renderQuestion(true);
+  });
+
+  nextQuestion.addEventListener("click", () => {
+    if (questionIndex === questions.length - 1) {
+      selections.fill(null);
+      questionIndex = 0;
+    } else {
+      questionIndex++;
+    }
+    renderQuestion(true);
+  });
+  renderQuestion();
+</script>
+</body>
+</html>

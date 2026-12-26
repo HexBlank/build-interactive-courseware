@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>点亮一半 · 等值分数</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --night: #17152d;
+    --ink: #fff6e7;
+    --muted: #e4d8ed;
+    --lilac: #d9bdff;
+    --gold: #ffce79;
+    --line: #a991c1;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    color: var(--ink);
+    background: var(--night);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; line-height: 1.5; }
+  h1, h2, p, figure { margin: 0; }
+  button {
+    appearance: none;
+    font: inherit;
+    cursor: pointer;
+  }
+  button, .piece-option, #trial-slices .slice { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+
+  .art-definitions {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+
+  .universe {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    min-height: 100svh;
+    background:
+      radial-gradient(ellipse at 74% 32%, #422951 0%, transparent 51%),
+      radial-gradient(ellipse at 0% 64%, #272445 0%, transparent 55%),
+      #17152d;
+  }
+
+  .space-scene {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  main {
+    display: grid;
+    align-content: center;
+    width: min(100% - 4.5rem, 82rem);
+    min-height: 100svh;
+    margin: auto;
+    padding-block: 3rem;
+  }
+
+  .scene {
+    --moon-width: clamp(11rem, 22vw, 19.5rem);
+    display: grid;
+    grid-template-columns: 1fr .85fr 1fr;
+    align-items: start;
+  }
+
+  .intro { position: relative; align-self: start; margin-top: clamp(1.8rem, 6vw, 5rem); }
+
+  h1 {
+    position: relative;
+    z-index: 1;
+    width: max-content;
+    max-width: 100%;
+    font-size: clamp(2.9rem, 6vw, 6.2rem);
+    font-weight: 900;
+    letter-spacing: -.05em;
+    line-height: 1.1;
+  }
+
+  h1 em { color: var(--gold); font-style: normal; }
+  .title-orbit { display: block; width: clamp(7rem, 14vw, 13rem); margin: .18rem 0 .8rem 38%; }
+  .intro p { max-width: 18em; color: var(--muted); font-size: clamp(.94rem, 1.45vw, 1.12rem); }
+
+  .moon {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    min-width: 0;
+  }
+
+  .moon-svg {
+    display: block;
+    width: min(100%, var(--moon-width));
+    overflow: visible;
+    justify-self: center;
+  }
+
+  .degree-texture { pointer-events: none; }
+  .moon-edge { fill: none; stroke: #e5b98e; stroke-width: .95; }
+  .experiment .moon-edge { stroke: #e6c1ee; }
+
+  .slice {
+    fill: url(#shadow-surface);
+    stroke: #211934;
+    stroke-width: 1.65;
+    stroke-linejoin: round;
+    transition: filter 170ms ease-out;
+  }
+
+  .slice.is-lit { fill: url(#gold-surface); }
+  #trial-slices .slice { cursor: pointer; }
+  @media (hover: hover) {
+    #trial-slices .slice:hover { filter: brightness(1.25); }
+  }
+
+  .fraction {
+    position: relative;
+    display: inline-flex;
+    align-items: baseline;
+    gap: .14em;
+    margin-top: -.44em;
+    color: var(--gold);
+    font: 700 clamp(2.2rem, 5vw, 4.1rem)/1.05 Georgia, serif;
+    text-shadow: 0 3px 18px var(--night);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .fraction .slash { font-size: .72em; opacity: .8; }
+  .experiment .fraction { color: #f4d8ff; }
+
+  .moon-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: .45rem;
+    width: 100%;
+    margin-top: .75rem;
+  }
+
+  .piece-picker, .stepper { display: flex; align-items: center; gap: .3rem; }
+  .piece-picker { position: relative; }
+  .control-label { color: var(--muted); font-size: .8rem; }
+
+  .piece-trigger, .stepper button {
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--ink);
+    background: #2b2242;
+  }
+
+  .piece-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: 0 .72rem;
+  }
+
+  .piece-trigger svg {
+    width: .75rem;
+    height: .75rem;
+    transition: transform 150ms ease-out;
+  }
+
+  .piece-trigger[aria-expanded="true"] {
+    border-color: var(--lilac);
+    background: #4c3665;
+  }
+
+  .piece-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .stepper button { width: 44px; padding: 0; font: 500 1.42rem/1 Georgia, serif; }
+  .stepper button[aria-disabled="true"] { opacity: .62; cursor: default; }
+  .stepper button:hover:not([aria-disabled="true"]), .piece-trigger:hover { background: #4c3665; }
+
+  .piece-menu {
+    position: absolute;
+    z-index: 3;
+    inset-block-start: calc(100% + .55rem);
+    inset-inline-end: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 44px);
+    gap: .15rem;
+    width: max-content;
+    padding: .5rem;
+    border: 1px solid var(--line);
+    border-radius: 1.6rem .9rem 1.6rem 1.6rem;
+    background: #2b2044;
+    box-shadow: 0 .6rem 1.4rem #0e0a20b3;
+  }
+
+  .piece-menu[hidden] { display: none; }
+  .piece-menu:focus { outline: none; }
+
+  .piece-option {
+    display: grid;
+    width: 44px;
+    min-height: 44px;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    cursor: pointer;
+    font: 700 1.1rem/1 Georgia, serif;
+  }
+
+  .piece-option:hover, .piece-option:active { background: #573d70; }
+  .piece-option[aria-selected="true"] { color: var(--night); background: var(--lilac); }
+  .piece-menu:focus-visible .piece-option[data-active] { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+  .menu-sparkle {
+    align-self: center;
+    justify-self: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    color: var(--gold);
+    pointer-events: none;
+  }
+
+  .feedback {
+    max-width: 19em;
+    min-height: 2.9em;
+    margin-top: .55rem;
+    text-align: center;
+    color: var(--muted);
+    font-size: .88rem;
+  }
+
+  .experiment[data-match="true"] .feedback { color: var(--gold); }
+  .experiment .reward { opacity: 0; transform-origin: 50% 50%; }
+  .experiment[data-match="true"] .reward {
+    opacity: 1;
+    animation: spark 390ms cubic-bezier(.2, .7, .3, 1) both;
+  }
+
+  @keyframes spark {
+    from { opacity: 0; transform: scale(.72); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (max-width: 66rem) {
+    main { width: min(100% - 2.4rem, 82rem); }
+  }
+
+  @media (max-width: 52rem) {
+    main {
+      align-content: start;
+      width: min(100% - 1.5rem, 42rem);
+      padding-block: clamp(2rem, 11svh, 6rem) 3rem;
+    }
+    .scene { --moon-width: 17rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .intro { grid-column: 1 / -1; margin-top: .4rem; padding-left: .45rem; }
+    h1 { font-size: clamp(3.15rem, 9vw, 5.2rem); }
+    .title-orbit { margin-left: 5rem; }
+    .intro p { max-width: none; }
+    .moon { margin-top: 1.85rem; }
+  }
+
+  @media (max-width: 28rem) {
+    .scene { --moon-width: 100%; }
+    .stepper .control-label { display: none; }
+    .piece-trigger { padding-inline: .58rem; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .slice, .piece-trigger svg { transition: none; }
+    .experiment[data-match="true"] .reward { animation: none; }
+  }
+</style>
+</head>
+<body>
+<svg class="art-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <defs>
+    <radialGradient id="gold-surface" cx="33%" cy="24%" r="84%">
+      <stop stop-color="#fff1bb"/>
+      <stop offset=".54" stop-color="#ffcf80"/>
+      <stop offset="1" stop-color="#e89672"/>
+    </radialGradient>
+    <radialGradient id="shadow-surface" cx="43%" cy="30%" r="90%">
+      <stop stop-color="#78658e"/>
+      <stop offset=".63" stop-color="#4b3d66"/>
+      <stop offset="1" stop-color="#2a2346"/>
+    </radialGradient>
+    <radialGradient id="moon-glow">
+      <stop stop-color="#ffcb85" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#ffcb85" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lilac-glow">
+      <stop stop-color="#dcafff" stop-opacity=".27"/>
+      <stop offset="1" stop-color="#dcafff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="comet-trail" x2="1" y2="0">
+      <stop stop-color="#a58be7" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffd08d"/>
+    </linearGradient>
+    <pattern id="stardust" width="128" height="112" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="19" r="1" fill="#ebd4ff" opacity=".7"/>
+      <circle cx="53" cy="79" r=".75" fill="#ffda94" opacity=".8"/>
+      <circle cx="104" cy="36" r="1.15" fill="#a6a0e8" opacity=".5"/>
+      <circle cx="116" cy="100" r=".75" fill="#ebd4ff" opacity=".55"/>
+      <path d="M74 7v8m-4-4h8" stroke="#e6bcf6" stroke-width=".6" opacity=".4"/>
+    </pattern>
+    <pattern id="moon-grain" width="19" height="17" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="8" r=".67" fill="#2e1d39" opacity=".42"/>
+      <circle cx="15" cy="14" r=".5" fill="#fff4d0" opacity=".56"/>
+      <circle cx="10" cy="2" r=".71" fill="#4b284c" opacity=".48"/>
+    </pattern>
+    <clipPath id="moon-clip"><circle r="105"/></clipPath>
+    <path id="sparkle" d="M0-14C2-5 5-2 14 0 5 2 2 5 0 14-2 5-5 2-14 0-5-2-2-5 0-14Z"/>
+    <g id="moon-texture" clip-path="url(#moon-clip)">
+      <circle r="105" fill="url(#moon-grain)" opacity=".59"/>
+      <g fill="#41254e" opacity=".23">
+        <path d="M-98-23c19-21 50-19 63 4 9 17-9 31-7 51 2 18 22 22 17 35-7 20-44 2-61-13-18-15-27-59-12-77Z"/>
+        <path d="M40-90c27-4 58 22 60 42 2 22-25 29-42 11-13-12-31-15-34-30-3-9 7-21 16-23Z"/>
+        <ellipse cx="58" cy="51" rx="27" ry="17" transform="rotate(-24 58 51)"/>
+        <circle cx="-13" cy="-58" r="14"/><circle cx="15" cy="19" r="11"/><circle cx="79" cy="4" r="8"/>
+        <circle cx="12" cy="76" r="5"/>
+      </g>
+      <g fill="none" stroke="#fff0c4" stroke-width="1.35" opacity=".55">
+        <path d="M-73-12q18-16 33 5m-14 61q15 14 28 8M37-76q20-7 38 12m-38 112q7-13 26-16"/>
+        <path d="M-23-61a11 11 0 0 1 15-6M7 17a9 9 0 0 1 10-5m58-9a5 5 0 0 1 6-4"/>
+      </g>
+      <path d="M-84-64A105 105 0 0 1 16-104" fill="none" stroke="#fff4ca" stroke-opacity=".6" stroke-width="4"/>
+    </g>
+  </defs>
+</svg>
+
+<div class="universe">
+  <svg class="space-scene" viewBox="0 0 1440 860" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+    <rect width="1440" height="860" fill="url(#stardust)"/>
+    <g fill="none" stroke="#be8bd3" opacity=".33">
+      <path d="M-160 664C144 745 476 625 736 479S1177 184 1538 290" stroke-dasharray="2 8"/>
+      <path d="M-108 689C161 719 366 620 598 490S1124 135 1508 244"/>
+      <path d="M-82 724C153 768 456 663 667 528S1146 210 1518 308" opacity=".53"/>
+      <path d="M867-117c-40 188 99 283 335 251s295 61 324 112" stroke-dasharray="1 10"/>
+    </g>
+    <g transform="translate(141 598) rotate(-24)">
+      <ellipse rx="73" ry="18" fill="none" stroke="#bc96e8" stroke-width="1.3" opacity=".64"/>
+      <circle r="36" fill="#574172" stroke="#bf99e4" stroke-width="1.35"/>
+      <path d="M-28 10q26 9 56 0M-27-16q17-11 36-7" fill="none" stroke="#a681cb" stroke-width="2" opacity=".69"/>
+      <path d="M-73 0a73 18 0 0 0 146 0" fill="none" stroke="#d8b5ff" stroke-width="2"/>
+    </g>
+    <g transform="translate(1250 101) rotate(-31)">
+      <path d="M-111-1Q-51-8 0-5A5 5 0 0 1 0 5Q-51 5-111-1Z" fill="url(#comet-trail)" opacity=".7"/>
+      <use href="#sparkle" fill="#ffe7ad" transform="scale(.65)"/>
+    </g>
+    <g fill="#f4d3a2">
+      <use href="#sparkle" transform="translate(470 123) scale(.77)"/>
+      <use href="#sparkle" transform="translate(1296 535) scale(.58)"/>
+      <use href="#sparkle" transform="translate(219 61) scale(.39)"/>
+    </g>
+    <g fill="#dbb6ff">
+      <use href="#sparkle" transform="translate(855 88) scale(.44)"/>
+      <use href="#sparkle" transform="translate(895 588) scale(.43)"/>
+      <use href="#sparkle" transform="translate(327 461) scale(.45)"/>
+    </g>
+  </svg>
+
+  <main>
+    <section class="scene" aria-labelledby="title">
+      <header class="intro">
+        <h1 id="title">点亮<em>一半</em></h1>
+        <svg class="title-orbit" viewBox="0 0 200 22" aria-hidden="true" focusable="false">
+          <path d="M3 18C46 4 114-1 176 6c22 2 17 12-15 12" fill="none" stroke="#fac785" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="197" cy="7" r="2.5" fill="#ffdc96"/>
+        </svg>
+        <p>切分月盘，点出和左边一样多的亮面。</p>
+      </header>
+
+      <figure class="moon reference">
+        <svg class="moon-svg" viewBox="-136 -136 272 272" aria-hidden="true" focusable="false">
+          <circle r="135" fill="url(#moon-glow)"/>
+          <path d="M-123 44A130 130 0 0 1 44-123" fill="none" stroke="#d4a597" opacity=".68" stroke-dasharray="2 5"/>
+          <path d="M82 99a128 128 0 0 0 38-55" fill="none" stroke="#e7bc8b" opacity=".56"/>
+          <use href="#sparkle" transform="translate(-115 -64) scale(.55)" fill="#ffd894"/>
+          <path class="slice is-lit" d="M0 0V-105A105 105 0 0 1 0 105Z"/>
+          <path class="slice" d="M0 0V105A105 105 0 0 1 0-105Z"/>
+          <use class="degree-texture" href="#moon-texture"/>
+          <circle class="moon-edge" r="105"/>
+        </svg>
+        <figcaption class="fraction"><span class="sr-only">左边的月盘，两份中点亮一份</span><span aria-hidden="true">1<span class="slash">/</span>2</span></figcaption>
+      </figure>
+
+      <div class="moon experiment">
+        <svg class="moon-svg" viewBox="-136 -136 272 272" aria-hidden="true" focusable="false">
+          <circle r="135" fill="url(#lilac-glow)"/>
+          <path d="M-84-100A130 130 0 0 1 124-35m-20 112a128 128 0 0 1-154 44" fill="none" stroke="#d3a7eb" stroke-width="1.3" opacity=".69"/>
+          <path d="M-120-49a128 128 0 0 0 107 180" fill="none" stroke="#d3a7eb" stroke-width="1.2" opacity=".51" stroke-dasharray="3 5"/>
+          <g id="trial-slices"></g>
+          <use class="degree-texture" href="#moon-texture"/>
+          <circle class="moon-edge degree-texture" r="105"/>
+          <use href="#sparkle" transform="translate(118 -76) scale(.9)" fill="#f3cbff"/>
+          <g class="reward" fill="#fff0ab" pointer-events="none">
+            <use href="#sparkle" transform="translate(-102 -93) scale(1.15)"/>
+            <use href="#sparkle" transform="translate(119 55) scale(.94)"/>
+            <use href="#sparkle" transform="translate(-112 85) scale(.58)"/>
+          </g>
+        </svg>
+        <div class="fraction">
+          <span id="trial-reading" class="sr-only">右边的月盘，五份中点亮两份</span>
+          <span id="lit-value" aria-hidden="true">2</span><span class="slash" aria-hidden="true">/</span><span id="pieces-value" aria-hidden="true">5</span>
+        </div>
+        <div class="moon-controls">
+          <div class="piece-picker">
+            <span class="control-label" id="piece-label">等分</span>
+            <button class="piece-trigger" id="pieces" type="button" aria-labelledby="piece-label piece-value"
+                    aria-haspopup="listbox" aria-expanded="false" aria-controls="piece-menu">
+              <span id="piece-value">5 份</span>
+              <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+                <path d="M2 4.25 6 8l4-3.75" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <div class="piece-menu" id="piece-menu" role="listbox" aria-labelledby="piece-label" tabindex="-1" hidden>
+              <div class="piece-option" id="pieces-2" role="option" aria-label="2 份" aria-selected="false" data-pieces="2">2</div>
+              <div class="piece-option" id="pieces-3" role="option" aria-label="3 份" aria-selected="false" data-pieces="3">3</div>
+              <div class="piece-option" id="pieces-4" role="option" aria-label="4 份" aria-selected="false" data-pieces="4">4</div>
+              <div class="piece-option" id="pieces-5" role="option" aria-label="5 份" aria-selected="true" data-pieces="5">5</div>
+              <div class="piece-option" id="pieces-6" role="option" aria-label="6 份" aria-selected="false" data-pieces="6">6</div>
+              <div class="piece-option" id="pieces-7" role="option" aria-label="7 份" aria-selected="false" data-pieces="7">7</div>
+              <div class="piece-option" id="pieces-8" role="option" aria-label="8 份" aria-selected="false" data-pieces="8">8</div>
+              <svg class="menu-sparkle" viewBox="-15 -15 30 30" aria-hidden="true" focusable="false">
+                <use href="#sparkle" fill="currentColor"/>
+              </svg>
+            </div>
+          </div>
+          <div class="stepper" role="group" aria-label="点亮份数">
+            <span class="control-label" aria-hidden="true">点亮</span>
+            <button id="dim" type="button" aria-label="熄灭一份">−</button>
+            <button id="light" type="button" aria-label="点亮一份">+</button>
+          </div>
+        </div>
+        <p id="moon-feedback" class="feedback" role="status"></p>
+      </div>
+    </section>
+
+    <noscript><p>启用 JavaScript 后可点亮月盘。</p></noscript>
+  </main>
+</div>
+
+<script>
+  const svgNamespace = "http://www.w3.org/2000/svg";
+  const pieceTrigger = document.querySelector("#pieces");
+  const pieceValue = document.querySelector("#piece-value");
+  const piecePicker = document.querySelector(".piece-picker");
+  const pieceMenu = document.querySelector("#piece-menu");
+  const pieceOptions = [...pieceMenu.querySelectorAll("[role='option']")];
+  const slices = document.querySelector("#trial-slices");
+  const moon = document.querySelector(".experiment");
+  const moonFeedback = document.querySelector("#moon-feedback");
+  const spokenReading = document.querySelector("#trial-reading");
+  const litValue = document.querySelector("#lit-value");
+  const piecesValue = document.querySelector("#pieces-value");
+  const dimButton = document.querySelector("#dim");
+  const lightButton = document.querySelector("#light");
+  const litSlices = new Set([0, 1]);
+  let pieces = Number(pieceMenu.querySelector("[aria-selected='true']").dataset.pieces);
+  let activePieceIndex = 0;
+
+  function edgePoint(index) {
+    const angle = index * 2 * Math.PI / pieces - Math.PI / 2;
+    const x = (105 * Math.cos(angle)).toFixed(4);
+    const y = (105 * Math.sin(angle)).toFixed(4);
+    return x + " " + y;
+  }
+
+  function drawSlices() {
+    const paths = Array.from({ length: pieces }, (_, index) => {
+      const path = document.createElementNS(svgNamespace, "path");
+      path.setAttribute("d", "M0 0L" + edgePoint(index) + "A105 105 0 0 1 " + edgePoint(index + 1) + "Z");
+      path.classList.add("slice");
+      path.dataset.index = String(index);
+      return path;
+    });
+    slices.replaceChildren(...paths);
+  }
+
+  function updateMoon(showFeedback = true) {
+    const count = litSlices.size;
+    const match = count * 2 === pieces;
+
+    for (const slice of slices.children) {
+      slice.classList.toggle("is-lit", litSlices.has(Number(slice.dataset.index)));
+    }
+
+    moon.dataset.match = String(match);
+    litValue.textContent = count;
+    piecesValue.textContent = pieces;
+    spokenReading.textContent = "右边的月盘，" + pieces + " 份中点亮 " + count + " 份";
+    dimButton.setAttribute("aria-disabled", String(count === 0));
+    lightButton.setAttribute("aria-disabled", String(count === pieces));
+
+    if (!showFeedback) return;
+
+    const fraction = count + "/" + pieces;
+    if (match) {
+      moonFeedback.textContent = fraction + " 和 1/2 一样多！";
+    } else if (pieces % 2 !== 0 && Math.abs(count * 2 - pieces) === 1) {
+      moonFeedback.textContent = fraction + "。试试偶数等分，能恰好点亮一半吗？";
+    } else {
+      moonFeedback.textContent = fraction + (count * 2 < pieces ? "，还不到一半。" : "，已经超过一半。");
+    }
+  }
+
+  function setActivePiece(index) {
+    activePieceIndex = Math.min(Math.max(index, 0), pieceOptions.length - 1);
+    for (const [position, option] of pieceOptions.entries()) {
+      option.toggleAttribute("data-active", position === activePieceIndex);
+    }
+    pieceMenu.setAttribute("aria-activedescendant", pieceOptions[activePieceIndex].id);
+  }
+
+  function openPieceMenu() {
+    setActivePiece(pieceOptions.findIndex((option) => Number(option.dataset.pieces) === pieces));
+    pieceMenu.hidden = false;
+    pieceTrigger.setAttribute("aria-expanded", "true");
+    pieceMenu.focus();
+  }
+
+  function closePieceMenu(returnFocus = false) {
+    pieceMenu.hidden = true;
+    pieceTrigger.setAttribute("aria-expanded", "false");
+    if (returnFocus) pieceTrigger.focus();
+  }
+
+  function choosePieces(option) {
+    const requestedPieces = Number(option.dataset.pieces);
+    if (requestedPieces !== pieces) {
+      pieces = requestedPieces;
+      pieceValue.textContent = pieces + " 份";
+      for (const item of pieceOptions) {
+        item.setAttribute("aria-selected", String(item === option));
+      }
+      const count = Math.min(litSlices.size, pieces);
+      litSlices.clear();
+      for (let index = 0; index < count; index++) litSlices.add(index);
+      drawSlices();
+      updateMoon();
+    }
+    closePieceMenu(true);
+  }
+
+  pieceTrigger.addEventListener("click", () => {
+    if (pieceMenu.hidden) {
+      openPieceMenu();
+    } else {
+      closePieceMenu(true);
+    }
+  });
+
+  pieceTrigger.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      openPieceMenu();
+    }
+  });
+
+  pieceMenu.addEventListener("click", (event) => {
+    const option = event.target.closest("[role='option']");
+    if (option) choosePieces(option);
+  });
+
+  pieceMenu.addEventListener("keydown", (event) => {
+    const offsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 };
+    if (Object.hasOwn(offsets, event.key)) {
+      setActivePiece(activePieceIndex + offsets[event.key]);
+    } else if (event.key === "Home" || event.key === "End") {
+      setActivePiece(event.key === "Home" ? 0 : pieceOptions.length - 1);
+    } else if (event.key === "Enter" || event.key === " ") {
+      choosePieces(pieceOptions[activePieceIndex]);
+    } else if (event.key === "Escape") {
+      closePieceMenu(true);
+    } else if (event.key === "Tab") {
+      window.setTimeout(() => closePieceMenu(), 0);
+      return;
+    } else {
+      return;
+    }
+    event.preventDefault();
+  });
+
+  document.addEventListener("pointerdown", (event) => {
+    if (!pieceMenu.hidden && !piecePicker.contains(event.target)) closePieceMenu();
+  });
+
+  slices.addEventListener("click", (event) => {
+    const slice = event.target.closest("[data-index]");
+    if (!slice) return;
+    const index = Number(slice.dataset.index);
+    if (litSlices.has(index)) {
+      litSlices.delete(index);
+    } else {
+      litSlices.add(index);
+    }
+    updateMoon();
+  });
+
+  dimButton.addEventListener("click", () => {
+    if (!litSlices.size) return;
+    litSlices.delete([...litSlices].at(-1));
+    updateMoon();
+  });
+
+  lightButton.addEventListener("click", () => {
+    if (litSlices.size === pieces) return;
+    const unlit = [...slices.children].find((slice) => !litSlices.has(Number(slice.dataset.index)));
+    litSlices.add(Number(unlit.dataset.index));
+    updateMoon();
+  });
+
+  drawSlices();
+  updateMoon(false);
+</script>
+</body>
+</html>

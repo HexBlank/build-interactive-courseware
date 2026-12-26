@@ -1,0 +1,23 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+/.codex/
+.idea/
+.vscode/
+
+# Generated output and tool caches
+/output/
+/dist/
+/tmp/
+.temp/
+node_modules/
+__pycache__/
+*.py[cod]
+
+# Operating system metadata and editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.tmp
